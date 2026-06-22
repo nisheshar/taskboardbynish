@@ -234,7 +234,23 @@
     .card { cursor: default; }
   }
 </style>
+<script>
+  // Make the board fill the *visible* viewport on mobile: track the live
+  // viewport height (which shrinks/grows as the browser address bar shows or
+  // hides) instead of the static 100vh fallback. Overrides the CSS --vh.
+  (function () {
+    function setVH() {
+      var h = (window.visualViewport && window.visualViewport.height) || window.innerHeight;
+      document.documentElement.style.setProperty('--vh', h + 'px');
+    }
+    setVH();
+    addEventListener('resize', setVH);
+    addEventListener('orientationchange', setVH);
+    if (window.visualViewport) window.visualViewport.addEventListener('resize', setVH);
+  })();
+</script>
 </head>
+
 <body>
 
 <!-- LOGIN GATE -->
