@@ -1,0 +1,9 @@
+# Build & deploy artifacts
+.firebase/
+functions/node_modules/
+*.log
+.DS_Store
+**/.DS_Store
+# Local emulator secrets
+functions/.secret.local
+functions/.env*.local

@@ -1,0 +1,25 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Personal deployment: only this account may read or write anything.
+    // Keep in sync with OWNER_EMAIL in index.html and functions/index.js.
+    function isOwner() {
+      return request.auth != null
+        && request.auth.token.email != null
+        && request.auth.token.email.lower() == 'replace_me_owner_email';
+    }
+
+    // The one collection this app uses. The read-only bot API goes through the
+    // Cloud Function (Admin SDK), which bypasses these rules — so nothing here
+    // needs to be world-readable.
+    match /tasks/{taskId} {
+      allow read, write: if isOwner();
+    }
+
+    // Everything else is denied.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

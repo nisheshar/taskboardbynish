@@ -1,0 +1,750 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="description" content="Personal task board — live syncing across devices.">
+<meta name="theme-color" content="#0e0e0e">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Tasks">
+<title>Tasks</title>
+<link rel="icon" href="favicon.ico" sizes="16x16 32x32 48x48">
+<link rel="icon" href="favicon.png" type="image/png" sizes="256x256">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600;9..40,700&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #0e0e0e;
+    --panel: #161616;
+    --panel2: #1d1d1d;
+    --border: rgba(255,255,255,0.10);
+    --border2: rgba(255,255,255,0.18);
+    --text: #f0f0f0;
+    --muted: #8a8a8a;
+    --muted2: #5a5a5a;
+    --accent: #6c63ff;
+    --new: #2563eb;
+    --inprog: #d97706;
+    --urgent: #dc2626;
+    --backlog: #6b7280;
+    --done: #16a34a;
+    --radius: 10px;
+    --font: 'DM Sans', system-ui, sans-serif;
+    --mono: 'IBM Plex Mono', monospace;
+    /* safe-area aware viewport height for mobile browser chrome */
+    --vh: 100vh;
+  }
+  @supports (height: 100dvh) { :root { --vh: 100dvh; } }
+  * , *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; }
+
+  /* Dark scrollbars everywhere (no ugly white) */
+  * { scrollbar-width: thin; scrollbar-color: #2e2e2e #0e0e0e; }
+  ::-webkit-scrollbar { width: 10px; height: 10px; }
+  ::-webkit-scrollbar-track { background: #0e0e0e; }
+  ::-webkit-scrollbar-thumb { background: #2e2e2e; border-radius: 6px; border: 2px solid #0e0e0e; }
+  ::-webkit-scrollbar-thumb:hover { background: #3d3d3d; }
+  ::-webkit-scrollbar-corner { background: #0e0e0e; }
+  body {
+    background: var(--bg); color: var(--text); font-family: var(--font);
+    font-size: 15px; line-height: 1.4; height: var(--vh);
+    display: flex; flex-direction: column; overflow: hidden;
+    -webkit-font-smoothing: antialiased;
+    padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  }
+  button, input, select, textarea { font-family: inherit; font-size: inherit; color: inherit; }
+  button { cursor: pointer; }
+
+  /* ───────── Header ───────── */
+  header {
+    flex: 0 0 auto; display: flex; align-items: center; gap: 12px;
+    padding: 12px 16px; border-bottom: 1px solid var(--border); background: var(--panel);
+  }
+  .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 17px; }
+  .brand img { height: 17px; width: auto; display: block; }
+  .live {
+    display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted);
+    font-family: var(--mono); padding: 4px 9px; border: 1px solid var(--border); border-radius: 99px;
+    white-space: nowrap;
+  }
+  .live .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted2); flex: 0 0 auto; }
+  .live.online .dot { background: var(--done); box-shadow: 0 0 8px rgba(22,163,74,0.6); }
+  .live.offline .dot { background: var(--urgent); }
+  .live.syncing .dot { background: var(--inprog); }
+  .spacer { flex: 1; }
+  .acct { display: flex; align-items: center; gap: 10px; }
+  .acct .who { font-size: 13px; color: var(--muted); max-width: 38vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+    padding: 9px 14px; border-radius: var(--radius); font-weight: 500; font-size: 14px;
+    border: 1px solid var(--border2); background: rgba(255,255,255,0.06); color: var(--text);
+    transition: background .15s, border-color .15s; min-height: 40px; white-space: nowrap;
+  }
+  .btn:hover { background: rgba(255,255,255,0.12); }
+  .btn-primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .btn-primary:hover { background: #5b52f0; }
+  .btn-ghost { background: transparent; border-color: transparent; color: var(--muted); padding: 8px; }
+  .btn-ghost:hover { color: var(--text); background: rgba(255,255,255,0.06); }
+
+  /* ───────── Add bar ───────── */
+  .addbar {
+    flex: 0 0 auto; display: flex; gap: 8px; padding: 12px 16px;
+    border-bottom: 1px solid var(--border); background: var(--bg);
+  }
+  .addbar input[type=text] {
+    flex: 1; min-width: 0; background: var(--panel); border: 1px solid var(--border);
+    border-radius: var(--radius); padding: 11px 14px; font-size: 16px; /* 16px avoids iOS zoom */
+  }
+  .addbar input[type=text]:focus { outline: none; border-color: var(--accent); }
+  .addbar select {
+    background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius);
+    padding: 0 12px; font-size: 15px; min-height: 44px; flex: 0 0 auto;
+  }
+  .addbar select:focus { outline: none; border-color: var(--accent); }
+
+  /* ───────── Board ───────── */
+  .board {
+    flex: 1; min-height: 0; display: flex; gap: 12px; padding: 16px;
+    overflow-x: auto; overflow-y: hidden; -webkit-overflow-scrolling: touch;
+  }
+  .col {
+    flex: 1 1 0; min-width: 230px; display: flex; flex-direction: column; min-height: 0;
+    background: var(--panel); border: 1px solid var(--border); border-radius: 12px; overflow: hidden;
+  }
+  .col-head {
+    flex: 0 0 auto; display: flex; align-items: center; gap: 9px; padding: 13px 15px;
+    border-bottom: 1px solid var(--border); font-weight: 700; font-size: 19px;
+  }
+  .col-tag { width: 11px; height: 11px; border-radius: 50%; flex: 0 0 auto; }
+  .col-count { margin-left: auto; font-family: var(--mono); font-size: 23px; font-weight: 700; line-height: 1; color: var(--muted); }
+  .col[data-cat=new]       .col-tag { background: var(--new); }
+  .col[data-cat=in_progress] .col-tag { background: var(--inprog); }
+  .col[data-cat=urgent]    .col-tag { background: var(--urgent); }
+  .col[data-cat=backlog]   .col-tag { background: var(--backlog); }
+  .col[data-cat=done]      .col-tag { background: var(--done); }
+  /* Count takes its category's color */
+  .col[data-cat=new]         .col-count { color: #6ea0ff; }
+  .col[data-cat=in_progress] .col-count { color: #f0a64a; }
+  .col[data-cat=urgent]      .col-count { color: #f06a6a; }
+  .col[data-cat=backlog]     .col-count { color: #9aa3b2; }
+  .col[data-cat=done]        .col-count { color: #4ec77d; }
+  .col-body {
+    flex: 1; min-height: 0; overflow-y: auto; padding: 10px; display: flex; flex-direction: column; gap: 8px;
+    overscroll-behavior: contain; -webkit-overflow-scrolling: touch;
+  }
+  .col-body.dragover { background: rgba(108,99,255,0.08); box-shadow: inset 0 0 0 2px var(--accent); }
+  .col-empty { color: var(--muted2); font-size: 13px; text-align: center; padding: 18px 8px; }
+
+  .card {
+    position: relative; background: var(--panel2); border: 1px solid var(--border); border-radius: 9px;
+    padding: 11px 12px; display: flex; flex-direction: column; gap: 8px; cursor: grab;
+  }
+  .card:active { cursor: grabbing; }
+  .card.dragging { opacity: .4; }
+  .card.drop-into { box-shadow: inset 0 0 0 2px var(--accent); }
+  /* Top row: wrapping title on the left, icon buttons on the right */
+  .card-head { display: flex; align-items: flex-start; gap: 6px; }
+  .card-title {
+    flex: 1; min-width: 0; font-size: 17px; font-weight: 700; line-height: 1.3;
+    word-break: break-word; white-space: pre-wrap; outline: none; border-radius: 4px;
+  }
+  /* Title takes its category's color */
+  .card[data-cat=new]         .card-title { color: #6ea0ff; }
+  .card[data-cat=in_progress] .card-title { color: #f0a64a; }
+  .card[data-cat=urgent]      .card-title { color: #f06a6a; }
+  .card[data-cat=backlog]     .card-title { color: #9aa3b2; }
+  .card[data-cat=done]        .card-title { color: #4ec77d; }
+  .card-title:focus { background: rgba(255,255,255,0.05); box-shadow: 0 0 0 2px var(--accent); padding: 2px 4px; margin: -2px -4px; }
+  .card-notes {
+    font-size: 12.5px; line-height: 1.4; color: #b8b8b8; word-break: break-word; white-space: pre-wrap;
+    outline: none; border-radius: 4px;
+  }
+  .card-notes:empty::before { content: attr(data-placeholder); color: var(--muted2); }
+  .card-notes:focus { background: rgba(255,255,255,0.05); box-shadow: 0 0 0 2px var(--accent); padding: 2px 4px; margin: -2px -4px; }
+  .card-notes:focus:empty::before { content: ''; }
+
+  /* Three icon-sized buttons: move, done, delete */
+  .card-tools { flex: 0 0 auto; display: flex; align-items: center; gap: 4px; }
+  .btn-icon {
+    width: 28px; height: 28px; flex: 0 0 auto; padding: 0; cursor: pointer;
+    display: inline-flex; align-items: center; justify-content: center; text-align: center;
+    border: 1px solid var(--border); border-radius: 7px; background: transparent;
+    color: var(--muted); font-size: 15px; line-height: 1;
+    transition: color .12s, background .12s, border-color .12s;
+  }
+  .btn-icon:hover { color: var(--text); background: rgba(255,255,255,0.07); }
+  /* the move control is a native select shrunk to an icon */
+  select.btn-icon { -webkit-appearance: none; appearance: none; text-align-last: center; background: var(--panel2); color: var(--text); }
+  select.btn-icon:focus { outline: none; border-color: var(--accent); color: var(--text); }
+  /* dark dropdown list so options aren't white-on-white */
+  select.btn-icon option { background: #1d1d1d; color: #f0f0f0; text-align: left; }
+  select.btn-icon option:disabled { color: #777; }
+  .card-done { border-color: rgba(22,163,74,0.5); color: #4ec77d; }
+  .card-done:hover { background: rgba(22,163,74,0.16); color: #4ec77d; }
+  .card-done.reopen { border-color: var(--border); color: var(--muted); }
+  .card-done.reopen:hover { background: rgba(255,255,255,0.07); color: var(--text); }
+  .card-del:hover { color: var(--urgent); background: rgba(220,38,38,0.12); border-color: rgba(220,38,38,0.4); }
+
+  /* ───────── Login gate ───────── */
+  .gate {
+    position: fixed; inset: 0; display: flex; align-items: center; justify-content: center;
+    background: var(--bg); z-index: 50; padding: 24px;
+  }
+  .gate-card {
+    width: 100%; max-width: 380px; background: var(--panel); border: 1px solid var(--border);
+    border-radius: 16px; padding: 32px 26px; text-align: center; display: flex; flex-direction: column; gap: 16px; align-items: center;
+  }
+  .gate-card img { height: 30px; width: auto; max-width: 70%; }
+  .gate-card h1 { font-size: 21px; font-weight: 700; }
+  .gate-card p { font-size: 14px; color: var(--muted); line-height: 1.5; }
+  .gate-card .msg { font-size: 13px; min-height: 18px; }
+  .gate-card .msg.err { color: var(--urgent); }
+  .btn-google {
+    display: inline-flex; align-items: center; justify-content: center; gap: 10px; width: 100%;
+    background: #fff; color: #1f1f1f; border: none; border-radius: var(--radius); padding: 12px 16px;
+    font-weight: 600; font-size: 15px; min-height: 48px;
+  }
+  .btn-google:hover { background: #f0f0f0; }
+  .btn-google:disabled { opacity: .6; cursor: not-allowed; }
+  .btn-google svg { width: 18px; height: 18px; }
+
+  /* ───────── Toast ───────── */
+  #toast {
+    position: fixed; left: 50%; bottom: calc(20px + env(safe-area-inset-bottom)); transform: translateX(-50%) translateY(20px);
+    background: #fff; color: #111; padding: 10px 16px; border-radius: 99px; font-size: 13px; font-weight: 500;
+    box-shadow: 0 8px 30px rgba(0,0,0,.5); opacity: 0; pointer-events: none; transition: opacity .2s, transform .2s; z-index: 60;
+    max-width: 90vw;
+  }
+  #toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+  [hidden] { display: none !important; }
+
+  /* ───────── Mobile ───────── */
+  @media (max-width: 720px) {
+    .board { flex-direction: column; overflow-x: hidden; overflow-y: auto; }
+    .col { flex: 0 0 auto; min-width: 0; }
+    .col-body { max-height: none; }
+    header { padding: 10px 12px; gap: 8px; }
+    .brand { font-size: 16px; }
+    .acct .who { display: none; }
+    .addbar { padding: 10px 12px; }
+    /* On phones a tap-driven category dropdown beats drag; cards aren't draggable there anyway. */
+    .card { cursor: default; }
+  }
+</style>
+</head>
+<body>
+
+<!-- LOGIN GATE -->
+<div class="gate" id="gate">
+  <div class="gate-card">
+    <img src="logo.png" alt="Tasks">
+    <h1>Tasks</h1>
+    <p>Sign in to open your task board. You stay signed in on this device.</p>
+    <button class="btn-google" id="signinBtn" onclick="signIn()">
+      <svg viewBox="0 0 18 18" xmlns="http://www.w3.org/2000/svg"><path fill="#4285F4" d="M17.64 9.2c0-.64-.06-1.25-.16-1.84H9v3.48h4.84a4.14 4.14 0 0 1-1.8 2.72v2.26h2.92c1.71-1.57 2.68-3.88 2.68-6.62z"/><path fill="#34A853" d="M9 18c2.43 0 4.47-.8 5.96-2.18l-2.92-2.26c-.81.54-1.84.86-3.04.86-2.34 0-4.32-1.58-5.03-3.7H.96v2.33A9 9 0 0 0 9 18z"/><path fill="#FBBC05" d="M3.97 10.72a5.4 5.4 0 0 1 0-3.44V4.95H.96a9 9 0 0 0 0 8.1l3.01-2.33z"/><path fill="#EA4335" d="M9 3.58c1.32 0 2.5.45 3.44 1.35l2.58-2.58A9 9 0 0 0 9 0 9 9 0 0 0 .96 4.95l3.01 2.33C4.68 5.16 6.66 3.58 9 3.58z"/></svg>
+      Sign in with Google
+    </button>
+    <div class="msg" id="gateMsg"></div>
+  </div>
+</div>
+
+<!-- APP -->
+<div id="app" hidden style="display:flex;flex-direction:column;flex:1;min-height:0">
+  <header>
+    <div class="brand"><img src="logo.png" alt="Tasks"> Tasks</div>
+    <div class="live" id="live" title="Live sync status"><span class="dot"></span><span id="liveText">connecting…</span></div>
+    <div class="spacer"></div>
+    <div class="acct">
+      <span class="who" id="who"></span>
+      <button class="btn btn-ghost" onclick="signOut()" title="Sign out">Sign out</button>
+    </div>
+  </header>
+
+  <form class="addbar" id="addForm" autocomplete="off">
+    <input type="text" id="newTitle" placeholder="Add a task and press Enter…" autocomplete="off" enterkeyhint="done">
+    <select id="newCat" title="Category">
+      <option value="new">New</option>
+      <option value="in_progress">In Progress</option>
+      <option value="urgent">Urgent</option>
+      <option value="backlog">Backlog</option>
+      <option value="done">Done</option>
+    </select>
+    <button type="submit" class="btn btn-primary">Add</button>
+  </form>
+
+  <div class="board" id="board"><!-- columns injected --></div>
+</div>
+
+<div id="toast"></div>
+
+<script src="firebase-config.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
+<script>
+'use strict';
+
+// The single account allowed to use this board.
+// Keep in sync with firestore.rules (isOwner) and functions/index.js (OWNER_EMAIL).
+const OWNER_EMAIL = 'REPLACE_ME_OWNER_EMAIL';
+
+const CATEGORIES = [
+  { id: 'new',         label: 'New',         short: 'N' },
+  { id: 'in_progress', label: 'In Progress', short: 'I' },
+  { id: 'urgent',      label: 'Urgent',      short: 'U' },
+  { id: 'backlog',     label: 'Backlog',     short: 'B' },
+  { id: 'done',        label: 'Done',        short: 'D' },
+];
+const CAT_IDS = CATEGORIES.map(c => c.id);
+const CAT_LABEL = Object.fromEntries(CATEGORIES.map(c => [c.id, c.label]));
+
+let db = null;
+let store = null;       // data layer: Firestore in prod, localStorage in mock mode
+let unsub = null;       // active subscription unsubscribe
+let tasks = [];         // latest task list
+let editingId = null;   // task whose title is being edited (suppress live re-render of that card)
+
+// ───────── Boot ─────────
+// URL flags:
+//   ?emu=1   → run against the local Firebase Emulator Suite (firebase emulators:start)
+//   ?mock=1  → force the local bypass (no Firebase at all)
+// Default: the real project in firebase-config.js (Google sign-in works on
+// localhost too). Production is never affected.
+const params = new URLSearchParams(location.search);
+const USE_EMULATOR = params.has('emu');
+const IS_LOCAL = ['localhost', '127.0.0.1', '0.0.0.0', ''].includes(location.hostname);
+let MOCK = false;
+
+function boot() {
+  let cfg = window.TASKBOARD_FIREBASE_CONFIG;
+  const cfgMissing = !cfg || !cfg.apiKey || cfg.apiKey.startsWith('REPLACE_');
+
+  // Local sign-in bypass: on localhost with no real config (or ?mock=1), run the
+  // whole board against a localStorage-backed store with auth skipped — fully
+  // usable with no Firebase backend at all. Never active in production.
+  MOCK = params.has('mock') || (!USE_EMULATOR && IS_LOCAL && cfgMissing);
+  if (MOCK) { startMock(); return; }
+
+  // Emulator mode uses a throwaway "demo-" project — no real credentials needed.
+  if (USE_EMULATOR) cfg = { apiKey: 'demo-key', authDomain: 'localhost', projectId: 'demo-tasks' };
+
+  if (cfgMissing) {
+    showGateMsg('Add your Firebase web config in firebase-config.js, then reload.', true);
+    document.getElementById('signinBtn').disabled = true;
+    return;
+  }
+  try {
+    firebase.initializeApp(cfg);
+    db = firebase.firestore();
+    if (USE_EMULATOR) {
+      firebase.auth().useEmulator('http://127.0.0.1:9099', { disableWarnings: true });
+      db.useEmulator('127.0.0.1', 8080);
+    } else {
+      // Offline persistence keeps the always-on screen working through network blips
+      // and resyncs automatically when the connection returns.
+      db.enablePersistence({ synchronizeTabs: true }).catch(() => {});
+    }
+    store = createFirestoreStore(db);
+  } catch (e) {
+    showGateMsg('Firebase failed to initialize: ' + (e && e.message || e), true);
+    return;
+  }
+  firebase.auth().onAuthStateChanged(onAuth);
+  // Surface any error coming back from the redirect sign-in flow.
+  firebase.auth().getRedirectResult().catch(err => {
+    document.getElementById('signinBtn').disabled = false;
+    showGateMsg('Sign-in failed: ' + (err && err.message || err), true);
+  });
+  window.addEventListener('online', updateLive);
+  window.addEventListener('offline', updateLive);
+}
+
+// Local bypass: skip sign-in, use the localStorage store, go straight to the board.
+function startMock() {
+  document.body.classList.add('mock');
+  store = createLocalStore();
+  showApp({ email: OWNER_EMAIL });
+  document.getElementById('who').textContent = 'Local dev — sign-in bypassed';
+  const out = document.querySelector('.acct .btn-ghost');
+  if (out) out.style.display = 'none';
+  attachTasks();
+}
+
+// ───────── Data layer ─────────
+function createFirestoreStore(database) {
+  const col = database.collection('tasks');
+  const TS = () => firebase.firestore.FieldValue.serverTimestamp();
+  return {
+    subscribe(cb, errCb) {
+      return col.orderBy('order', 'desc').onSnapshot({ includeMetadataChanges: true }, snap => {
+        cb(snap.docs.map(d => ({ id: d.id, ...d.data() })), snap.metadata);
+      }, errCb);
+    },
+    add(d) { return col.add({ title: d.title, category: d.category, order: Date.now(), createdAt: TS(), updatedAt: TS() }); },
+    update(id, patch) { return col.doc(id).update({ ...patch, updatedAt: TS() }); },
+    remove(id) { return col.doc(id).delete(); },
+  };
+}
+
+// localStorage-backed store. Live-syncs across tabs/windows on the same origin
+// (storage event + BroadcastChannel) — so the "live refresh" works locally too.
+function createLocalStore() {
+  const KEY = 'tasks.local.v1';
+  const bc = ('BroadcastChannel' in window) ? new BroadcastChannel('tasks.local') : null;
+  let subs = [];
+  const read = () => { try { return JSON.parse(localStorage.getItem(KEY) || '[]'); } catch (e) { return []; } };
+  const sorted = () => read().slice().sort((a, b) => (b.order || 0) - (a.order || 0));
+  const emit = () => { const t = sorted(); subs.forEach(cb => { try { cb(t, { fromCache: false }); } catch (e) {} }); };
+  const write = (arr) => { localStorage.setItem(KEY, JSON.stringify(arr)); emit(); if (bc) bc.postMessage('x'); };
+  window.addEventListener('storage', e => { if (e.key === KEY) emit(); });
+  if (bc) bc.onmessage = () => emit();
+  const now = () => Date.now();
+  return {
+    subscribe(cb) { subs.push(cb); cb(sorted(), { fromCache: false }); return () => { subs = subs.filter(x => x !== cb); }; },
+    add(d) {
+      const arr = read(); const t = now();
+      arr.push({ id: 'L' + t + Math.random().toString(36).slice(2, 7), title: d.title, category: d.category, order: t, createdAt: t, updatedAt: t });
+      write(arr); return Promise.resolve();
+    },
+    update(id, patch) { write(read().map(x => x.id === id ? { ...x, ...patch, updatedAt: now() } : x)); return Promise.resolve(); },
+    remove(id) { write(read().filter(x => x.id !== id)); return Promise.resolve(); },
+  };
+}
+
+function onAuth(user) {
+  if (!user) { showGate(); return; }
+  const email = String(user.email || '').trim().toLowerCase();
+  if (email !== OWNER_EMAIL) {
+    // Not the owner — reject and sign back out.
+    firebase.auth().signOut();
+    showGate();
+    showGateMsg('That account isn’t allowed here.', true);
+    return;
+  }
+  showApp(user);
+  attachTasks();
+}
+
+// ───────── Auth actions ─────────
+function signIn() {
+  showGateMsg('');
+  const provider = new firebase.auth.GoogleAuthProvider();
+  provider.setCustomParameters({ prompt: 'select_account' });
+  // Popup keeps the whole flow in one window, so it isn't broken by the browser
+  // storage partitioning that makes signInWithRedirect land back on the gate.
+  firebase.auth().signInWithPopup(provider).catch(err => {
+    const code = err && err.code;
+    // User dismissed the popup — not an error worth showing.
+    if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') return;
+    // Fall back to redirect only when popups truly can't be used.
+    if (code === 'auth/popup-blocked' || code === 'auth/operation-not-supported-in-this-environment') {
+      showGateMsg('Redirecting to Google…');
+      firebase.auth().signInWithRedirect(provider)
+        .catch(e2 => showGateMsg('Sign-in failed: ' + (e2 && e2.message || e2), true));
+      return;
+    }
+    showGateMsg('Sign-in failed: ' + (err && err.message || err), true);
+  });
+}
+function signOut() {
+  if (MOCK) return; // no real session in local bypass mode
+  if (unsub) { unsub(); unsub = null; }
+  firebase.auth().signOut();
+}
+
+// ───────── Live tasks ─────────
+function attachTasks() {
+  if (unsub) { unsub(); unsub = null; }
+  setLive('syncing', 'connecting…');
+  unsub = store.subscribe((list, meta) => {
+    tasks = list;
+    lastFromCache = meta ? !!meta.fromCache : false;
+    updateLive();
+    render();
+  }, err => {
+    console.error('tasks listener error', err);
+    setLive('offline', 'reconnecting…');
+    showToast('Sync error — retrying…');
+    // Firestore retries automatically; re-attach as a belt-and-braces fallback.
+    setTimeout(() => { if (MOCK || firebase.auth().currentUser) attachTasks(); }, 4000);
+  });
+}
+
+let lastFromCache = false;
+function updateLive() {
+  if (MOCK) { setLive('online', 'live · local'); return; }
+  if (!navigator.onLine) { setLive('offline', 'offline'); return; }
+  if (lastFromCache) { setLive('syncing', 'syncing…'); return; }
+  setLive('online', 'live');
+}
+function setLive(state, text) {
+  const el = document.getElementById('live');
+  el.className = 'live ' + state;
+  document.getElementById('liveText').textContent = text;
+}
+
+// ───────── Rendering ─────────
+let busy = false;       // a card control (dropdown) is open — don't rebuild under it
+let rerenderQueued = false;
+function render() {
+  // Don't clobber an in-progress title edit or an open category dropdown — a
+  // live snapshot could otherwise destroy the element you're interacting with.
+  if (editingId || busy) { rerenderQueued = true; return; }
+  rerenderQueued = false;
+  const board = document.getElementById('board');
+  const byCat = Object.fromEntries(CAT_IDS.map(c => [c, []]));
+  for (const t of tasks) {
+    const c = CAT_IDS.includes(t.category) ? t.category : 'new';
+    byCat[c].push(t);
+  }
+  board.innerHTML = '';
+  for (const cat of CATEGORIES) {
+    const list = byCat[cat.id];
+    const col = document.createElement('div');
+    col.className = 'col';
+    col.dataset.cat = cat.id;
+    col.innerHTML =
+      '<div class="col-head"><span class="col-tag"></span>' + cat.label +
+      '<span class="col-count">' + list.length + '</span></div>' +
+      '<div class="col-body" data-cat="' + cat.id + '"></div>';
+    const body = col.querySelector('.col-body');
+    if (!list.length) {
+      const e = document.createElement('div');
+      e.className = 'col-empty';
+      e.textContent = 'No tasks';
+      body.appendChild(e);
+    } else {
+      for (const t of list) body.appendChild(renderCard(t));
+    }
+    wireDropTarget(body, cat.id);
+    board.appendChild(col);
+  }
+}
+
+function renderCard(t) {
+  const card = document.createElement('div');
+  card.className = 'card';
+  card.draggable = true;
+  card.dataset.id = t.id;
+  card.dataset.cat = CAT_IDS.includes(t.category) ? t.category : 'new';
+  card.dataset.order = Number(t.order) || 0;
+
+  // Title (click to edit)
+  const title = document.createElement('div');
+  title.className = 'card-title';
+  title.contentEditable = 'plaintext-only';
+  title.spellcheck = false;
+  title.textContent = t.title || '';
+  title.addEventListener('focus', () => { editingId = t.id; });
+  title.addEventListener('blur', () => {
+    editingId = null;
+    const v = title.textContent.trim();
+    if (v && v !== (t.title || '')) saveField(t.id, { title: v });
+    else if (!v) { title.textContent = t.title || ''; } // don't allow empty
+    render();
+  });
+  title.addEventListener('keydown', e => {
+    if (e.key === 'Enter') { e.preventDefault(); title.blur(); }
+    if (e.key === 'Escape') { title.textContent = t.title || ''; title.blur(); }
+  });
+
+  // Notes (optional, click to edit)
+  const notes = document.createElement('div');
+  notes.className = 'card-notes';
+  notes.contentEditable = 'plaintext-only';
+  notes.spellcheck = false;
+  notes.dataset.placeholder = 'Add notes…';
+  notes.textContent = t.notes || '';
+  notes.addEventListener('focus', () => { editingId = t.id; });
+  notes.addEventListener('blur', () => {
+    editingId = null;
+    const v = notes.textContent.trim();
+    if (v !== (t.notes || '')) saveField(t.id, { notes: v });
+    render();
+  });
+  notes.addEventListener('keydown', e => {
+    if (e.key === 'Escape') { notes.textContent = t.notes || ''; notes.blur(); }
+  });
+
+  // Three icon-sized tools: Move-to picker, done toggle, delete.
+  const tools = document.createElement('div');
+  tools.className = 'card-tools';
+
+  const move = document.createElement('select');
+  move.className = 'btn-icon card-move';
+  move.title = 'Move to…';
+  move.setAttribute('aria-label', 'Move to');
+  const ph = document.createElement('option');
+  ph.value = ''; ph.textContent = '⇄'; ph.disabled = true; ph.selected = true;
+  move.appendChild(ph);
+  for (const c of CATEGORIES) {
+    if (c.id === 'done') continue;            // "done" has its own button
+    if (c.id === t.category) continue;         // can't move to where it already is
+    const o = document.createElement('option');
+    o.value = c.id; o.textContent = c.label;
+    move.appendChild(o);
+  }
+  move.addEventListener('focus', () => { busy = true; });          // don't rebuild while open
+  move.addEventListener('blur', () => { busy = false; render(); });
+  move.addEventListener('change', () => { if (move.value) moveTask(t.id, move.value); });
+  move.addEventListener('mousedown', e => e.stopPropagation());
+
+  const done = document.createElement('button');
+  done.type = 'button';
+  const isDone = t.category === 'done';
+  done.className = 'btn-icon card-done' + (isDone ? ' reopen' : '');
+  done.textContent = isDone ? '↺' : '✓';
+  done.title = isDone ? 'Reopen' : 'Mark as done';
+  done.setAttribute('aria-label', done.title);
+  done.addEventListener('click', () => moveTask(t.id, isDone ? 'new' : 'done'));
+  done.addEventListener('mousedown', e => e.stopPropagation());
+
+  const del = document.createElement('button');
+  del.type = 'button';
+  del.className = 'btn-icon card-del';
+  del.title = 'Delete task';
+  del.setAttribute('aria-label', 'Delete task');
+  del.innerHTML = '&times;';
+  del.addEventListener('click', () => deleteTask(t.id));
+  del.addEventListener('mousedown', e => e.stopPropagation());
+
+  tools.appendChild(move);
+  tools.appendChild(done);
+  tools.appendChild(del);
+
+  const head = document.createElement('div');
+  head.className = 'card-head';
+  head.appendChild(title);
+  head.appendChild(tools);
+
+  card.appendChild(head);
+  card.appendChild(notes);
+
+  // Drag to reorder within a bucket and to move between buckets.
+  card.addEventListener('dragstart', e => {
+    e.dataTransfer.setData('text/plain', t.id);
+    e.dataTransfer.effectAllowed = 'move';
+    busy = true; // freeze re-render while dragging
+    requestAnimationFrame(() => card.classList.add('dragging'));
+  });
+  card.addEventListener('dragend', () => {
+    card.classList.remove('dragging');
+    busy = false;
+    render(); // reconcile DOM with store
+  });
+
+  return card;
+}
+
+// Which card the dragged item should sit before, given the pointer Y.
+function getDragAfterElement(body, y) {
+  const cards = [...body.querySelectorAll('.card:not(.dragging)')];
+  let closest = { offset: -Infinity, el: null };
+  for (const c of cards) {
+    const box = c.getBoundingClientRect();
+    const offset = y - box.top - box.height / 2;
+    if (offset < 0 && offset > closest.offset) closest = { offset, el: c };
+  }
+  return closest.el;
+}
+
+// Pick an `order` value for the dragged card's new DOM position (orders sort desc).
+function computeOrder(body, draggingEl) {
+  const cards = [...body.querySelectorAll('.card')];
+  const i = cards.indexOf(draggingEl);
+  const prev = cards[i - 1]; // above → higher order
+  const next = cards[i + 1]; // below → lower order
+  const po = prev ? Number(prev.dataset.order) : null;
+  const no = next ? Number(next.dataset.order) : null;
+  if (po == null && no == null) return Date.now();
+  if (po == null) return no + 1000000; // top of list
+  if (no == null) return po - 1000000; // bottom of list
+  return (po + no) / 2;                 // between two cards
+}
+
+function wireDropTarget(body, cat) {
+  body.addEventListener('dragover', e => {
+    e.preventDefault();
+    const dragging = document.querySelector('.card.dragging');
+    if (!dragging) return;
+    const empty = body.querySelector('.col-empty');
+    if (empty) empty.remove();
+    const after = getDragAfterElement(body, e.clientY);
+    if (after == null) body.appendChild(dragging);
+    else body.insertBefore(dragging, after);
+  });
+  body.addEventListener('drop', e => {
+    e.preventDefault();
+    const dragging = document.querySelector('.card.dragging');
+    if (!dragging) return;
+    const id = dragging.dataset.id;
+    moveTask(id, body.dataset.cat, computeOrder(body, dragging));
+  });
+}
+
+// ───────── Mutations ─────────
+function addTask() {
+  const input = document.getElementById('newTitle');
+  const title = input.value.trim();
+  if (!title) { input.focus(); return; }
+  const category = document.getElementById('newCat').value;
+  input.value = '';
+  input.focus();
+  store.add({ title, category })
+    .catch(err => showToast('Could not add: ' + (err.message || err)));
+}
+
+function saveField(id, patch) {
+  store.update(id, patch)
+    .catch(err => showToast('Save failed: ' + (err.message || err)));
+}
+
+function moveTask(id, category, order) {
+  if (!CAT_IDS.includes(category)) return;
+  // No explicit order → bump to the top of the destination bucket.
+  store.update(id, { category, order: (order != null ? order : Date.now()) })
+    .catch(err => showToast('Move failed: ' + (err.message || err)));
+}
+
+function deleteTask(id) {
+  store.remove(id)
+    .catch(err => showToast('Delete failed: ' + (err.message || err)));
+}
+
+// ───────── UI helpers ─────────
+function showGate() {
+  document.getElementById('gate').hidden = false;
+  document.getElementById('app').hidden = true;
+}
+function showApp(user) {
+  document.getElementById('gate').hidden = true;
+  document.getElementById('app').hidden = false;
+  document.getElementById('who').textContent = user.email || '';
+}
+function showGateMsg(msg, isErr) {
+  const el = document.getElementById('gateMsg');
+  el.textContent = msg || '';
+  el.className = 'msg' + (isErr ? ' err' : '');
+}
+let toastTimer = null;
+function showToast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.remove('show'), 2600);
+}
+
+// Submitting the add form (Enter in the input, or the Add button) adds a task.
+document.getElementById('addForm').addEventListener('submit', e => {
+  e.preventDefault();
+  addTask();
+});
+
+boot();
+</script>
+</body>
+</html>

@@ -1,0 +1,14 @@
+# Render Static Site — https://render.com/docs/static-sites
+# In the Render dashboard: New → Blueprint (or Static Site) → connect this repo.
+# The whole app is static (index.html + firebase-config.js + icons); no build.
+services:
+  - type: web
+    name: taskboardbynish
+    runtime: static
+    staticPublishPath: dist
+    buildCommand: "true"
+    # Single page: serve index.html for any path.
+    routes:
+      - type: rewrite
+        source: /*
+        destination: /index.html
