@@ -262,6 +262,30 @@
   .recur-month input { width: 60px; padding: 6px 8px; background: var(--panel); border: 1px solid var(--border); border-radius: 7px; color: var(--text); }
   .recur-actions { display: flex; justify-content: flex-end; gap: 8px; }
   .recur-actions .btn { padding: 6px 14px; }
+
+  /* ───────── Print / Export PDF ───────── */
+  .print-header { display: none; }
+  @page { margin: 14mm; }
+  @media print {
+    body { background: #fff !important; color: #111 !important; height: auto !important; min-height: 0 !important; display: block !important; overflow: visible !important; padding: 0 !important; }
+    .gate, header, .addbar, #toast, #recurPop, #exportBtn, .card-tools, .col-empty { display: none !important; }
+    #app { display: block !important; }
+    .print-header { display: block !important; padding-bottom: 8px; margin-bottom: 14px; border-bottom: 2px solid #111; }
+    .print-title { font-size: 22px; font-weight: 700; color: #111; }
+    .print-date { font-size: 12px; color: #555; margin-top: 2px; }
+    .board { display: block !important; overflow: visible !important; padding: 0 !important; gap: 0 !important; }
+    .col { display: block !important; break-inside: auto; min-width: 0 !important; background: transparent !important; border: none !important; margin: 0 0 16px !important; padding: 0 !important; }
+    .col-head { color: #111 !important; font-size: 14px; font-weight: 700; padding: 4px 0; border-bottom: 1px solid #bbb; margin-bottom: 6px; }
+    .col-count { color: #666 !important; }
+    .col-body { display: block !important; overflow: visible !important; max-height: none !important; padding: 0 !important; gap: 0 !important; }
+    .card { break-inside: avoid; background: #fff !important; color: #111 !important; border: 1px solid #ccc !important; border-radius: 6px !important; box-shadow: none !important; margin: 0 0 6px !important; padding: 7px 10px !important; }
+    .card-title { color: #111 !important; }
+    .card-notes { color: #444 !important; }
+    .card-notes:empty { display: none !important; }
+    .card-notes:empty::before { content: '' !important; }
+    .card-recur { color: #333 !important; background: #eee !important; border: 1px solid #bbb !important; }
+    * { -webkit-print-color-adjust: exact; print-color-adjust: exact; box-shadow: none !important; }
+  }
 </style>
 <script>
   // Make the board fill the *visible* viewport on mobile: track the live
@@ -303,9 +327,16 @@
     <div class="spacer"></div>
     <div class="acct">
       <span class="who" id="who"></span>
-      <button class="btn btn-ghost" onclick="signOut()" title="Sign out">Sign out</button>
+      <button class="btn btn-ghost" id="exportBtn" onclick="exportPdf()" title="Export all tasks to PDF">Export&nbsp;PDF</button>
+      <button class="btn btn-ghost" id="signoutBtn" onclick="signOut()" title="Sign out">Sign out</button>
     </div>
   </header>
+
+  <!-- Shown only when printing / exporting to PDF -->
+  <div class="print-header" id="printHeader">
+    <div class="print-title">Tasks</div>
+    <div class="print-date" id="printDate"></div>
+  </div>
 
   <form class="addbar" id="addForm" autocomplete="off">
     <input type="text" id="newTitle" placeholder="Add a task and press Enter…" autocomplete="off" enterkeyhint="done">
@@ -433,7 +464,7 @@ function startMock() {
   store = createLocalStore();
   showApp({ email: OWNER_EMAIL });
   document.getElementById('who').textContent = 'Local dev — sign-in bypassed';
-  const out = document.querySelector('.acct .btn-ghost');
+  const out = document.getElementById('signoutBtn');
   if (out) out.style.display = 'none';
   attachTasks();
 }
@@ -1005,6 +1036,20 @@ function showToast(msg) {
   t.classList.add('show');
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => t.classList.remove('show'), 2600);
+}
+
+// Export every task as a PDF via the browser's print → "Save as PDF". A print
+// stylesheet turns the board into a clean, light, top-to-bottom document.
+function exportPdf() {
+  const now = new Date();
+  document.getElementById('printDate').textContent =
+    'Exported ' + now.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+  // A tidy default filename in the save dialog.
+  const prevTitle = document.title;
+  document.title = 'Tasks ' + now.toISOString().slice(0, 10);
+  const restore = () => { document.title = prevTitle; window.removeEventListener('afterprint', restore); };
+  window.addEventListener('afterprint', restore);
+  window.print();
 }
 
 // Submitting the add form (Enter in the input, or the Add button) adds a task.
